@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient, type Order } from "@prisma/client";
 import { getTransactionStatus, type OnePayTransactionStatus } from "@/lib/onepay";
-import { sendMail, renderOrderConfirmationEmail } from "@/lib/mail";
+import { sendOrderEmails } from "@/lib/mail";
 import { formatOrderNumber } from "@/lib/order-number";
 
 export class PaymentVerificationError extends Error {
@@ -23,25 +23,16 @@ export function transactionMatchesOrder(
 }
 
 async function sendConfirmation(db: PrismaClient, order: Order) {
+  if (!db?.orderItem?.findMany || !db?.user?.findUnique) return;
   const [items, user] = await Promise.all([
     db.orderItem.findMany({ where: { orderId: order.id } }),
-    db.user.findUnique({ where: { id: order.userId }, select: { name: true, email: true } }),
+    db.user.findUnique({ where: { id: order.userId }, select: { name: true, email: true, phone: true } }),
   ]);
   if (!user) return;
-  await sendMail({
-    to: user.email,
-    bcc: "info@keylanka.lk",
-    subject: `Order Confirmed — ${formatOrderNumber(order.id)}`,
-    html: renderOrderConfirmationEmail({
-      name: user.name,
-      orderNumber: formatOrderNumber(order.id),
-      orderId: order.id,
-      items: items.map((item) => ({ name: item.name, quantity: item.quantity, price: item.price.toString() })),
-      total: order.total.toString(),
-      shippingAddress: `${order.shippingLine1}, ${order.shippingCity}${
-        order.shippingDistrict ? `, ${order.shippingDistrict}` : ""
-      }`,
-    }),
+  await sendOrderEmails({
+    order,
+    user,
+    items,
   });
 }
 

@@ -5,7 +5,7 @@ import { getUserId } from "@/lib/auth-server";
 import { InsufficientStockError, reserveStock } from "@/lib/inventory";
 import { getUnitPrice, resolvePriceSource } from "@/lib/pricing";
 import { formatOrderNumber } from "@/lib/order-number";
-import { sendMail, renderOrderConfirmationEmail } from "@/lib/mail";
+import { sendOrderEmails } from "@/lib/mail";
 import { getShippingCost } from "@/lib/queries";
 import { createPolicyAgreementSnapshot } from "@/lib/policy-agreement";
 import { formatVariantLabel } from "@/lib/variant-label";
@@ -136,20 +136,12 @@ export async function POST(req: NextRequest) {
       return created;
     });
 
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } });
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true, phone: true } });
     if (user) {
-      await sendMail({
-        to: user.email,
-        bcc: "info@keylanka.lk",
-        subject: `Order Confirmed — ${formatOrderNumber(order.id)}`,
-        html: renderOrderConfirmationEmail({
-          name: user.name,
-          orderNumber: formatOrderNumber(order.id),
-          orderId: order.id,
-          items: order.items.map((i) => ({ name: i.name, quantity: i.quantity, price: i.price.toString() })),
-          total: order.total.toString(),
-          shippingAddress: `${order.shippingLine1}, ${order.shippingCity}${order.shippingDistrict ? `, ${order.shippingDistrict}` : ""}`,
-        }),
+      await sendOrderEmails({
+        order,
+        user,
+        items: order.items,
       });
     }
 

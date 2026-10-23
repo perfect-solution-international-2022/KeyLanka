@@ -4,8 +4,8 @@ loadEnvConfig(process.cwd());
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.some((arg) => !/^(--apply|--order=\d+|--after=\d+|--limit=\d+)$/.test(arg))) {
-    throw new Error("Usage: tsx scripts/reconcile-onepay.ts [--order=123] [--after=0] [--limit=50] [--apply]");
+  if (args.some((arg) => !/^(--apply|--notify|--order=\d+|--after=\d+|--limit=\d+)$/.test(arg))) {
+    throw new Error("Usage: tsx scripts/reconcile-onepay.ts [--order=123] [--after=0] [--limit=50] [--apply] [--notify]");
   }
   const value = (key: string, fallback: number) =>
     Number(args.find((arg) => arg.startsWith(`--${key}=`))?.split("=")[1] ?? fallback);
@@ -33,7 +33,7 @@ async function main() {
         const result = await reconcileOnepayOrder(prisma, order.id, {
           source: "reconciliation",
           dryRun: !args.includes("--apply"),
-          notify: false,
+          notify: args.includes("--notify"),
         });
         console.log(
           JSON.stringify({
