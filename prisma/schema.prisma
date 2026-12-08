@@ -334,6 +334,7 @@ model Order {
   shippingPostalCode   String       @default("")
   shippingPhone        String
   paymentMethod        String       @default("cod")
+  paymentBreakdown     Json?
   paid                 Boolean      @default(false)
   transactionId        String?      @unique
   paymentStatusMessage String?

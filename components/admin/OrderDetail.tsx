@@ -118,6 +118,15 @@ export function OrderDetail({ order: initial }: { order: AdminOrder }) {
               </Badge>
             )}
           </div>
+          {Array.isArray(order.paymentBreakdown) && order.paymentBreakdown.length > 0 && (
+            <div className="pt-1 text-xs text-muted-foreground space-y-0.5">
+              {order.paymentBreakdown.map((p, idx) => (
+                <div key={idx} className="capitalize">
+                  &bull; {p.method.replace("_", " ")}: {formatCurrency(p.amount)}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {order.paymentMethod === "bank_transfer" && order.paymentSlipAssetId && (

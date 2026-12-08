@@ -16,12 +16,18 @@ const posItemSchema = z.object({
   unitPrice: z.number().min(0).optional(),
 });
 
+const posPaymentPartSchema = z.object({
+  method: z.enum(["cash", "card", "bank_transfer"]),
+  amount: z.number().positive(),
+});
+
 const posOrderSchema = z.object({
   customerId: z.number().int().positive().nullable().optional(),
   customerName: z.string().trim().max(191).optional(),
   customerPhone: z.string().trim().max(50).optional(),
   customerEmail: z.string().trim().email().optional().or(z.literal("")),
-  paymentMethod: z.enum(["cash", "card", "bank_transfer"]),
+  paymentMethod: z.enum(["cash", "card", "bank_transfer", "split"]),
+  payments: z.array(posPaymentPartSchema).optional(),
   discount: z.number().min(0).default(0),
   amountTendered: z.number().min(0).nullable().optional(),
   notes: z.string().trim().max(1000).optional(),
@@ -149,15 +155,44 @@ export async function POST(req: NextRequest) {
 
   let amountTendered: number | null = null;
   let changeAmount: number | null = null;
+  let paymentBreakdown: { method: "cash" | "card" | "bank_transfer"; amount: number }[] | null = null;
+
   if (data.paymentMethod === "cash") {
     amountTendered = data.amountTendered ?? total;
-    if (amountTendered < total) {
+    if (amountTendered + 0.005 < total) {
       return NextResponse.json(
         { error: "Amount tendered cannot be less than total amount" },
         { status: 400 }
       );
     }
     changeAmount = Math.max(0, amountTendered - total);
+  } else if (data.paymentMethod === "split") {
+    const parts = data.payments ?? [];
+    if (parts.length < 2) {
+      return NextResponse.json(
+        { error: "Split payment requires at least two payment methods" },
+        { status: 400 }
+      );
+    }
+    const sumPaid = parts.reduce((sum, p) => sum + p.amount, 0);
+    const hasCash = parts.some((p) => p.method === "cash");
+    if (sumPaid + 0.005 < total) {
+      return NextResponse.json(
+        { error: "Split payment total is less than order total" },
+        { status: 400 }
+      );
+    }
+    if (!hasCash && sumPaid - total > 0.01) {
+      return NextResponse.json(
+        { error: "Non-cash split payment cannot exceed order total" },
+        { status: 400 }
+      );
+    }
+    paymentBreakdown = parts;
+    if (hasCash) {
+      amountTendered = sumPaid;
+      changeAmount = Math.max(0, sumPaid - total);
+    }
   }
 
   const resolvedName = customerRecord?.name || data.customerName || "Walk-in Customer";
@@ -186,6 +221,7 @@ export async function POST(req: NextRequest) {
           status: "delivered",
           paid: true,
           paymentMethod: data.paymentMethod,
+          ...(paymentBreakdown ? { paymentBreakdown } : {}),
           paymentStatusMessage: "Paid at POS",
           total,
           discount,

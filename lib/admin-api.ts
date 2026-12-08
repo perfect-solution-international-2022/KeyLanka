@@ -174,6 +174,7 @@ export interface AdminOrder {
   shippingPostalCode: string;
   shippingPhone: string;
   paymentMethod: string;
+  paymentBreakdown?: { method: string; amount: number }[] | null;
   paid: boolean;
   paymentSlipAssetId: string | null;
   createdAt: string;

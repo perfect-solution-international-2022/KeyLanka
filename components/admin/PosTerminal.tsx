@@ -96,6 +96,7 @@ interface CompletedPosOrder {
   id: number;
   createdAt: string;
   paymentMethod: string;
+  paymentBreakdown?: { method: "cash" | "card" | "bank_transfer"; amount: number }[] | null;
   total: string;
   discount: string;
   amountTendered: string | null;
@@ -158,8 +159,11 @@ export function PosTerminal({
 
   // Checkout / Payment state
   const [discountInput, setDiscountInput] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<"cash" | "card" | "bank_transfer">("cash");
+  const [paymentMethod, setPaymentMethod] = useState<"cash" | "card" | "bank_transfer" | "split">("cash");
   const [amountTenderedInput, setAmountTenderedInput] = useState("");
+  const [splitCashInput, setSplitCashInput] = useState("");
+  const [splitCardInput, setSplitCardInput] = useState("");
+  const [splitBankInput, setSplitBankInput] = useState("");
   const [notes, setNotes] = useState("");
   const [sendEmailReceipt, setSendEmailReceipt] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -291,9 +295,9 @@ export function PosTerminal({
 
     // 1. Check exact product SKU match
     for (const p of products) {
-      if (p.sku.toLowerCase() === code && p.variants.length === 0) {
+      if (p.sku.toLowerCase() === code) {
         e.preventDefault();
-        if (p.warranties.length > 0 && !p.allowNoWarranty) {
+        if (p.variants.length > 0 || (p.warranties.length > 0 && !p.allowNoWarranty)) {
           handleProductClick(p);
         } else {
           addLineToCart(p, null, null);
@@ -385,14 +389,42 @@ export function PosTerminal({
     amountTenderedInput.trim() === "" ? grandTotal : Math.max(0, Number(amountTenderedInput) || 0);
   const changeAmount = paymentMethod === "cash" ? Math.max(0, amountTenderedNum - grandTotal) : 0;
 
+  const splitCashNum = Math.max(0, Number(splitCashInput) || 0);
+  const splitCardNum = Math.max(0, Number(splitCardInput) || 0);
+  const splitBankNum = Math.max(0, Number(splitBankInput) || 0);
+  const splitPaidSum = splitCashNum + splitCardNum + splitBankNum;
+  const splitRemaining = Math.max(0, grandTotal - splitPaidSum);
+  const splitChange = splitCashNum > 0 ? Math.max(0, splitPaidSum - grandTotal) : 0;
+
   async function handleCheckout() {
     if (cart.length === 0) {
       toast.error("Add at least one item to the cart");
       return;
     }
-    if (paymentMethod === "cash" && amountTenderedNum < grandTotal) {
+    if (paymentMethod === "cash" && amountTenderedNum + 0.005 < grandTotal) {
       toast.error("Cash tendered is less than the grand total");
       return;
+    }
+
+    let splitPayments: { method: "cash" | "card" | "bank_transfer"; amount: number }[] | undefined;
+    if (paymentMethod === "split") {
+      splitPayments = [
+        ...(splitCashNum > 0 ? [{ method: "cash" as const, amount: splitCashNum }] : []),
+        ...(splitCardNum > 0 ? [{ method: "card" as const, amount: splitCardNum }] : []),
+        ...(splitBankNum > 0 ? [{ method: "bank_transfer" as const, amount: splitBankNum }] : []),
+      ];
+      if (splitPayments.length < 2) {
+        toast.error("Enter amounts for at least two payment methods for Split Payment");
+        return;
+      }
+      if (splitPaidSum + 0.005 < grandTotal) {
+        toast.error(`Remaining balance: ${formatCurrency(splitRemaining)}`);
+        return;
+      }
+      if (splitCashNum === 0 && splitPaidSum - grandTotal > 0.01) {
+        toast.error("Non-cash split payments cannot exceed the grand total");
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -406,6 +438,7 @@ export function PosTerminal({
           customerPhone: selectedCustomer ? selectedCustomer.phone ?? "" : walkInPhone.trim(),
           customerEmail: selectedCustomer ? selectedCustomer.email : walkInEmail.trim(),
           paymentMethod,
+          ...(splitPayments ? { payments: splitPayments } : {}),
           discount,
           amountTendered: paymentMethod === "cash" ? amountTenderedNum : null,
           notes: notes.trim() || undefined,
@@ -431,6 +464,9 @@ export function PosTerminal({
       setCart([]);
       setDiscountInput("");
       setAmountTenderedInput("");
+      setSplitCashInput("");
+      setSplitCardInput("");
+      setSplitBankInput("");
       setNotes("");
       setSendEmailReceipt(false);
       setSelectedCustomer(null);
@@ -766,13 +802,13 @@ export function PosTerminal({
           </div>
 
           {/* Payment Method */}
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-4 gap-1.5">
             <Button
               type="button"
               size="sm"
               variant={paymentMethod === "cash" ? "default" : "outline"}
               onClick={() => setPaymentMethod("cash")}
-              className="gap-1.5 text-xs"
+              className="gap-1 text-xs px-2"
             >
               <Banknote className="h-3.5 w-3.5" />
               Cash
@@ -782,7 +818,7 @@ export function PosTerminal({
               size="sm"
               variant={paymentMethod === "card" ? "default" : "outline"}
               onClick={() => setPaymentMethod("card")}
-              className="gap-1.5 text-xs"
+              className="gap-1 text-xs px-2"
             >
               <CreditCard className="h-3.5 w-3.5" />
               Card
@@ -792,10 +828,19 @@ export function PosTerminal({
               size="sm"
               variant={paymentMethod === "bank_transfer" ? "default" : "outline"}
               onClick={() => setPaymentMethod("bank_transfer")}
-              className="gap-1.5 text-xs"
+              className="gap-1 text-xs px-2"
             >
               <Landmark className="h-3.5 w-3.5" />
               Bank
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={paymentMethod === "split" ? "default" : "outline"}
+              onClick={() => setPaymentMethod("split")}
+              className="gap-1 text-xs px-2"
+            >
+              Split
             </Button>
           </div>
 
@@ -839,6 +884,86 @@ export function PosTerminal({
               <div className="flex justify-between text-xs font-semibold pt-1 border-t">
                 <span>Change / Balance</span>
                 <span className="text-green-600">{formatCurrency(changeAmount)}</span>
+              </div>
+            </div>
+          )}
+
+          {paymentMethod === "split" && (
+            <div className="rounded-lg border bg-background p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs">Cash (Rs.)</Label>
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-1.5 text-[10px]"
+                    onClick={() => setSplitCashInput(String(Math.max(0, grandTotal - splitCardNum - splitBankNum)))}
+                  >
+                    Fill
+                  </Button>
+                  <Input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={splitCashInput}
+                    onChange={(e) => setSplitCashInput(e.target.value)}
+                    placeholder="0"
+                    className="h-7 w-28 text-right text-xs font-semibold"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs">Card (Rs.)</Label>
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-1.5 text-[10px]"
+                    onClick={() => setSplitCardInput(String(Math.max(0, grandTotal - splitCashNum - splitBankNum)))}
+                  >
+                    Fill
+                  </Button>
+                  <Input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={splitCardInput}
+                    onChange={(e) => setSplitCardInput(e.target.value)}
+                    placeholder="0"
+                    className="h-7 w-28 text-right text-xs font-semibold"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs">Bank Transfer (Rs.)</Label>
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-1.5 text-[10px]"
+                    onClick={() => setSplitBankInput(String(Math.max(0, grandTotal - splitCashNum - splitCardNum)))}
+                  >
+                    Fill
+                  </Button>
+                  <Input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={splitBankInput}
+                    onChange={(e) => setSplitBankInput(e.target.value)}
+                    placeholder="0"
+                    className="h-7 w-28 text-right text-xs font-semibold"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-between text-xs font-semibold pt-1 border-t">
+                <span>{splitRemaining > 0 ? "Remaining" : "Change"}</span>
+                <span className={splitRemaining > 0 ? "text-destructive" : "text-green-600"}>
+                  {splitRemaining > 0 ? formatCurrency(splitRemaining) : formatCurrency(splitChange)}
+                </span>
               </div>
             </div>
           )}
@@ -1121,6 +1246,13 @@ export function PosTerminal({
                     <span>Payment:</span>
                     <span className="uppercase">{completedOrder.paymentMethod.replace("_", " ")}</span>
                   </div>
+                  {Array.isArray(completedOrder.paymentBreakdown) &&
+                    completedOrder.paymentBreakdown.map((part, idx) => (
+                      <div key={idx} className="flex justify-between pl-2 text-[10px]">
+                        <span className="capitalize">{part.method.replace("_", " ")}:</span>
+                        <span>Rs. {Number(part.amount).toFixed(2)}</span>
+                      </div>
+                    ))}
                   {completedOrder.amountTendered != null && (
                     <div className="flex justify-between">
                       <span>Tendered:</span>
