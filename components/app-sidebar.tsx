@@ -37,6 +37,7 @@ import {
   ListTreeIcon,
   BadgeCheckIcon,
   Trash2Icon,
+  MonitorSmartphoneIcon,
 } from "lucide-react"
 
 const data = {
@@ -75,6 +76,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   const adminNavMain = [
     { title: "Dashboard", url: "/admin/dashboard", icon: <LayoutDashboardIcon /> },
+    { title: "POS Terminal", url: "/admin/pos", icon: <MonitorSmartphoneIcon /> },
     { title: "Products", url: "/admin/products", icon: <PackageIcon /> },
     { title: "Categories", url: "/admin/categories", icon: <FolderTreeIcon /> },
     { title: "Brands", url: "/admin/brands", icon: <TagIcon /> },

@@ -113,6 +113,9 @@ export function ProductForm({
   const [lowStockThreshold, setLowStockThreshold] = useState(String(product?.lowStockThreshold ?? 10));
   const [allowBackorder, setAllowBackorder] = useState(product?.allowBackorder ?? false);
   const [soldIndividually, setSoldIndividually] = useState(product?.soldIndividually ?? false);
+  const [showOnWeb, setShowOnWeb] = useState(product?.showOnWeb ?? true);
+  const [showOnPos, setShowOnPos] = useState(product?.showOnPos ?? true);
+  const [isService, setIsService] = useState(product?.isService ?? false);
   const [badge, setBadge] = useState(product?.badge ?? "");
   const [featured, setFeatured] = useState(product?.featured ?? false);
   const [shortDescription, setShortDescription] = useState(product?.shortDescription ?? "");
@@ -355,6 +358,9 @@ export function ProductForm({
       allowBackorder,
       soldIndividually,
       allowNoWarranty,
+      showOnWeb,
+      showOnPos,
+      isService,
       badge: badge || null,
       featured,
       shortDescription,
@@ -608,6 +614,63 @@ export function ProductForm({
               <input type="checkbox" checked={featured} onChange={(event) => setFeatured(event.target.checked)} className="h-4 w-4 accent-brand" />
               Show in Featured Products
             </label>
+            <div className="space-y-2 md:col-span-2">
+              <Label>Channel Visibility</Label>
+              <div className="flex flex-wrap gap-4 rounded-lg border p-3">
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    checked={showOnWeb && showOnPos}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setShowOnWeb(checked);
+                      setShowOnPos(checked);
+                    }}
+                    className="h-4 w-4 accent-brand"
+                  />
+                  All (Web &amp; POS)
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={showOnWeb}
+                    onChange={(event) => setShowOnWeb(event.target.checked)}
+                    className="h-4 w-4 accent-brand"
+                  />
+                  Show on Website
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={showOnPos}
+                    onChange={(event) => setShowOnPos(event.target.checked)}
+                    className="h-4 w-4 accent-brand"
+                  />
+                  Show on POS Terminal
+                </label>
+              </div>
+              {!showOnWeb && !showOnPos && (
+                <p className="text-xs text-destructive">Select at least one channel (Website or POS) so the product is visible.</p>
+              )}
+            </div>
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="flex items-center gap-2 rounded-lg border p-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={isService}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setIsService(checked);
+                    if (checked) setStock("0");
+                  }}
+                  className="h-4 w-4 accent-brand"
+                />
+                <span>
+                  <span className="font-medium">Service / No Stock Tracking</span>
+                  <span className="ml-2 text-xs text-muted-foreground">(e.g. Key Cutting, Key Programming — no stock deducted)</span>
+                </span>
+              </label>
+            </div>
           </section>
 
           {isVariable && (
@@ -902,7 +965,16 @@ export function ProductForm({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="stock">Stock Quantity</Label>
-              <Input id="stock" type="number" min={0} step={1} value={stock} onChange={(event) => setStock(event.target.value)} />
+              <Input
+                id="stock"
+                type="number"
+                min={0}
+                step={1}
+                disabled={isService}
+                value={isService ? "0" : stock}
+                onChange={(event) => setStock(event.target.value)}
+              />
+              {isService && <p className="text-xs text-muted-foreground">Disabled because Service / No Stock Tracking is enabled.</p>}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="stockStatus">Stock Status</Label>

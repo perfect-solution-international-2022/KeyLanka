@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
   if (scope === "blocked") return NextResponse.json({ error: "Account access is blocked" }, { status: 403 });
   if (!scope) return NextResponse.json({ error: "Missing session" }, { status: 400 });
 
-  const product = await prisma.product.findFirst({ where: { id: productId, deletedAt: null }, include: { category: true, warranties: true } });
+  const product = await prisma.product.findFirst({ where: { id: productId, deletedAt: null, showOnWeb: true }, include: { category: true, warranties: true } });
   if (!product) return NextResponse.json({ error: "Product not found" }, { status: 404 });
   if (product.category.restricted && !(await isAuthLocksmithAuthorized(await verifyAuth(req)))) {
     return NextResponse.json({ error: "This product is restricted to approved Locksmith Merchants" }, { status: 403 });

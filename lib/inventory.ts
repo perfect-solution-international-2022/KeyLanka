@@ -23,9 +23,12 @@ export class InsufficientStockError extends Error {
  */
 export async function reserveStock(
   tx: TxClient,
-  items: { productId: number; variantId?: number | null; quantity: number; name?: string; allowBackorder?: boolean }[]
+  items: { productId: number; variantId?: number | null; quantity: number; name?: string; allowBackorder?: boolean; isService?: boolean }[]
 ) {
   for (const item of items) {
+    if (item.isService) {
+      continue;
+    }
     if (item.variantId) {
       if (item.allowBackorder) {
         await tx.productVariant.update({

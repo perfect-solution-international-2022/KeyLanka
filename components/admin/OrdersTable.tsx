@@ -67,8 +67,8 @@ export function OrdersTable({ orders, initialTab = "pending" }: { orders: AdminO
           !q ||
           String(o.id).includes(q) ||
           formatOrderNumber(o.id).toLowerCase().includes(q) ||
-          o.user.name.toLowerCase().includes(q) ||
-          o.user.email.toLowerCase().includes(q)
+          (o.user?.name ?? o.shippingName).toLowerCase().includes(q) ||
+          (o.user?.email ?? "").toLowerCase().includes(q)
       );
   }, [orders, search, tab]);
 
@@ -126,11 +126,18 @@ export function OrdersTable({ orders, initialTab = "pending" }: { orders: AdminO
           <TableBody>
             {filtered.map((o) => (
               <TableRow key={o.id}>
-                <TableCell className="font-medium">{formatOrderNumber(o.id)}</TableCell>
+                <TableCell className="font-medium">
+                  <div className="flex items-center gap-1.5">
+                    <span>{formatOrderNumber(o.id)}</span>
+                    {o.channel === "pos" && (
+                      <Badge variant="secondary" className="text-[10px]">POS</Badge>
+                    )}
+                  </div>
+                </TableCell>
                 <TableCell>
                   <div className="flex flex-col">
-                    <span>{o.user.name}</span>
-                    <span className="text-xs text-muted-foreground">{o.user.email}</span>
+                    <span>{o.user?.name ?? o.shippingName}</span>
+                    <span className="text-xs text-muted-foreground">{o.user?.email ?? (o.channel === "pos" ? "Walk-in POS" : "")}</span>
                   </div>
                 </TableCell>
                 <TableCell>{o.items.reduce((sum, i) => sum + i.quantity, 0)}</TableCell>

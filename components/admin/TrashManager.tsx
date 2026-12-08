@@ -16,7 +16,8 @@ export interface TrashOrder {
   status: string;
   total: string;
   deletedAt: string;
-  user: { name: string; email: string };
+  shippingName?: string;
+  user: { name: string; email: string } | null;
 }
 
 export interface TrashProduct {
@@ -92,7 +93,7 @@ export function TrashManager({ orders, products, otherItems }: { orders: TrashOr
               {orders.map((order) => (
                 <TableRow key={order.id}>
                   <TableCell><Link href={`/admin/orders/${order.id}`} className="font-medium hover:underline">{formatOrderNumber(order.id)}</Link></TableCell>
-                  <TableCell><div>{order.user.name}</div><div className="text-xs text-muted-foreground">{order.user.email}</div></TableCell>
+                  <TableCell><div>{order.user?.name ?? order.shippingName ?? "Walk-in Customer"}</div><div className="text-xs text-muted-foreground">{order.user?.email ?? "Walk-in POS"}</div></TableCell>
                   <TableCell className="capitalize">{order.status}</TableCell>
                   <TableCell>{formatCurrency(order.total)}</TableCell>
                   <TableCell>{new Date(order.deletedAt).toLocaleString()}</TableCell>

@@ -67,6 +67,9 @@ export interface AdminProduct {
   allowBackorder: boolean;
   soldIndividually: boolean;
   allowNoWarranty: boolean;
+  showOnWeb: boolean;
+  showOnPos: boolean;
+  isService: boolean;
   rating: string;
   reviewCount: number;
   badge: string | null;
@@ -104,6 +107,9 @@ export interface AdminProductInput {
   allowBackorder?: boolean;
   soldIndividually?: boolean;
   allowNoWarranty?: boolean;
+  showOnWeb?: boolean;
+  showOnPos?: boolean;
+  isService?: boolean;
   rating?: number;
   reviewCount?: number;
   badge?: string | null;
@@ -153,8 +159,13 @@ export interface AdminService {
 
 export interface AdminOrder {
   id: number;
+  channel?: string;
   status: string;
   total: string;
+  discount?: string;
+  amountTendered?: string | null;
+  changeAmount?: string | null;
+  notes?: string | null;
   shippingCost: string;
   shippingName: string;
   shippingLine1: string;
@@ -167,7 +178,7 @@ export interface AdminOrder {
   paymentSlipAssetId: string | null;
   createdAt: string;
   deletedAt: string | null;
-  user: { id: number; name: string; email: string };
+  user: { id: number; name: string; email: string } | null;
   policyAgreement?: { accepted: boolean; acceptedAt: string; policies: { key: string; title: string; content: string; version: number }[] } | null;
   items: { id: number; name: string; sku: string | null; variantDetails: string | null; price: string; quantity: number; productId: number; variantId: number | null; warrantyName: string | null; warrantyDays: number | null; warrantyPrice: string }[];
 }

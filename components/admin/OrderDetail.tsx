@@ -139,8 +139,8 @@ export function OrderDetail({ order: initial }: { order: AdminOrder }) {
       <div className="space-y-4">
         <div className="border rounded-lg bg-card p-4 text-sm space-y-1">
           <div className="font-medium mb-2">Customer</div>
-          <div>{order.user.name}</div>
-          <div className="text-muted-foreground">{order.user.email}</div>
+          <div>{order.user?.name ?? order.shippingName}</div>
+          <div className="text-muted-foreground">{order.user?.email ?? (order.channel === "pos" ? "Walk-in POS" : "")}</div>
         </div>
 
         <div className="border rounded-lg bg-card p-4 space-y-3">

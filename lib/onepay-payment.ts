@@ -23,7 +23,7 @@ export function transactionMatchesOrder(
 }
 
 async function sendConfirmation(db: PrismaClient, order: Order) {
-  if (!db?.orderItem?.findMany || !db?.user?.findUnique) return;
+  if (!db?.orderItem?.findMany || !db?.user?.findUnique || !order.userId) return;
   const [items, user] = await Promise.all([
     db.orderItem.findMany({ where: { orderId: order.id } }),
     db.user.findUnique({ where: { id: order.userId }, select: { name: true, email: true, phone: true } }),

@@ -96,6 +96,7 @@ export async function POST(req: NextRequest) {
           quantity: ci.quantity,
           name: ci.product.name,
           allowBackorder: ci.product.allowBackorder,
+          isService: ci.product.isService,
         }))
       );
 

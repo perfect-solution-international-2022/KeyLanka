@@ -77,7 +77,7 @@ export interface ProductQueryParams {
 export async function getProducts(params: ProductQueryParams, options?: { locksmithAuthorized?: boolean }) {
   const { category, brand, minPrice, maxPrice, productType, condition, search, sort = "popularity", page = "1", limit = "12" } = params;
 
-  const where: Prisma.ProductWhereInput = { deletedAt: null };
+  const where: Prisma.ProductWhereInput = { deletedAt: null, showOnWeb: true };
 
   const categoryFilter: Prisma.CategoryWhereInput = {};
   if (category) categoryFilter.slug = { in: category.split(",") };
@@ -126,7 +126,7 @@ export async function getProducts(params: ProductQueryParams, options?: { locksm
 }
 
 export async function getFeaturedProducts(limit = 8, options?: { locksmithAuthorized?: boolean }) {
-  const where: Prisma.ProductWhereInput = { featured: true, deletedAt: null };
+  const where: Prisma.ProductWhereInput = { featured: true, deletedAt: null, showOnWeb: true };
   if (!options?.locksmithAuthorized) where.category = { restricted: false };
 
   const products = await prisma.product.findMany({
@@ -140,7 +140,7 @@ export async function getFeaturedProducts(limit = 8, options?: { locksmithAuthor
 
 export const getProductBySlug = cache(async (slug: string) => {
   const product = await prisma.product.findFirst({
-    where: { slug, deletedAt: null },
+    where: { slug, deletedAt: null, showOnWeb: true },
     include: {
       category: { include: { parent: true } },
       brand: true,
@@ -290,8 +290,8 @@ export async function getRecentOrders(limit = 8) {
   >(
     orders.map((o) => ({
       id: o.id,
-      customerName: o.user.name,
-      customerEmail: o.user.email,
+      customerName: o.user?.name ?? o.shippingName,
+      customerEmail: o.user?.email ?? "Walk-in POS",
       itemCount: o.items.reduce((sum, i) => sum + i.quantity, 0),
       total: o.total,
       status: o.status,

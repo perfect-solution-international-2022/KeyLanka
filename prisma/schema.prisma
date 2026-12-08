@@ -62,6 +62,9 @@ model Product {
   allowBackorder    Boolean          @default(false)
   soldIndividually  Boolean          @default(false)
   allowNoWarranty   Boolean          @default(true)
+  showOnWeb         Boolean          @default(true)
+  showOnPos         Boolean          @default(true)
+  isService         Boolean          @default(false)
   rating            Decimal          @default(0) @db.Decimal(2, 1)
   reviewCount       Int              @default(0)
   badge             String?
@@ -313,10 +316,16 @@ model WishlistItem {
 
 model Order {
   id                   Int          @id @default(autoincrement())
-  userId               Int
-  user                 User         @relation(fields: [userId], references: [id])
+  userId               Int?
+  user                 User?        @relation(fields: [userId], references: [id])
+  channel              String       @default("online")
+  cashierId            Int?
   status               String       @default("pending")
   total                Decimal      @db.Decimal(10, 2)
+  discount             Decimal      @default(0) @db.Decimal(10, 2)
+  amountTendered       Decimal?     @db.Decimal(10, 2)
+  changeAmount         Decimal?     @db.Decimal(10, 2)
+  notes                String?      @db.Text
   shippingCost         Decimal      @default(0) @db.Decimal(10, 2)
   shippingName         String
   shippingLine1        String
