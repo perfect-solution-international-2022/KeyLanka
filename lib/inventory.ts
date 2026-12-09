@@ -66,12 +66,25 @@ export async function reserveStock(
   }
 }
 
-/** Reverses a previous reserveStock call, e.g. when a payment ultimately fails. */
+/** Reverses a previous reserveStock call, e.g. when a payment ultimately fails or order is deleted. */
 export async function releaseStock(
   tx: TxClient,
-  items: { productId: number; variantId?: number | null; quantity: number }[]
+  items: { productId: number; variantId?: number | null; quantity: number; isService?: boolean }[]
 ) {
+  const unknownIds = [...new Set(items.filter((i) => i.isService === undefined).map((i) => i.productId))];
+  const serviceMap = new Map<number, boolean>();
+  if (unknownIds.length > 0) {
+    const products = await tx.product.findMany({
+      where: { id: { in: unknownIds } },
+      select: { id: true, isService: true },
+    });
+    for (const p of products) serviceMap.set(p.id, p.isService);
+  }
+
   for (const item of items) {
+    const isService = item.isService ?? serviceMap.get(item.productId) ?? false;
+    if (isService) continue;
+
     if (item.variantId) {
       await tx.productVariant.update({
         where: { id: item.variantId },

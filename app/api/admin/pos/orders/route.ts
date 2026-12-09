@@ -35,6 +35,41 @@ const posOrderSchema = z.object({
   items: z.array(posItemSchema).min(1),
 });
 
+export async function GET(req: NextRequest) {
+  const admin = await requireAdmin(req);
+  if (!admin) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const search = req.nextUrl.searchParams.get("search")?.trim() ?? "";
+  const numericId = /^\d+$/.test(search.replace(/^kl-0*/i, ""))
+    ? Number(search.replace(/^kl-0*/i, ""))
+    : null;
+
+  const orders = await prisma.order.findMany({
+    where: {
+      channel: "pos",
+      deletedAt: null,
+      ...(search
+        ? {
+            OR: [
+              ...(numericId ? [{ id: numericId }] : []),
+              { shippingName: { contains: search } },
+              { shippingPhone: { contains: search } },
+            ],
+          }
+        : {}),
+    },
+    include: {
+      items: true,
+    },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+  });
+
+  return NextResponse.json(orders);
+}
+
 export async function POST(req: NextRequest) {
   const admin = await requireAdmin(req);
   if (!admin) {

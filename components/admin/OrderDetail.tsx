@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CheckCircle2, PackageCheck, Trash2, Truck, XCircle } from "lucide-react";
+import { CheckCircle2, PackageCheck, Printer, Trash2, Truck, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { PosReceiptModal } from "@/components/admin/PosReceipt80mm";
 import { adminApi, AdminOrder } from "@/lib/admin-api";
 import { formatCurrency } from "@/lib/api";
 import { formatOrderNumber } from "@/lib/order-number";
@@ -23,6 +24,7 @@ export function OrderDetail({ order: initial }: { order: AdminOrder }) {
   const [order, setOrder] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [showReceipt, setShowReceipt] = useState(false);
 
   async function handleStatusChange(status: string) {
     if (status === "cancelled") {
@@ -203,10 +205,26 @@ export function OrderDetail({ order: initial }: { order: AdminOrder }) {
               <Trash2 size={15} /> Delete to Trash
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setShowReceipt(true)}
+            className="w-full flex items-center justify-center gap-1.5 border rounded-md py-2 text-sm font-medium hover:bg-muted"
+          >
+            <Printer size={15} /> Print 80mm Receipt
+          </button>
 
           <p className="text-xs text-muted-foreground">Placed {new Date(order.createdAt).toLocaleString()}</p>
         </div>
       </div>
+
+      {showReceipt && (
+        <PosReceiptModal
+          order={order}
+          title={`Receipt ${formatOrderNumber(order.id)}`}
+          closeLabel="Close"
+          onClose={() => setShowReceipt(false)}
+        />
+      )}
     </div>
   );
 }

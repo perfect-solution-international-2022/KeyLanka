@@ -68,7 +68,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     return NextResponse.json({ error: "Orders in Trash cannot be deleted" }, { status: 409 });
   }
 
-  const shouldCancel = existing.status !== "cancelled" && existing.status !== "delivered";
+  const shouldCancel = existing.status !== "cancelled";
   const order = await prisma.$transaction(async (tx) => {
     if (shouldCancel) {
       await releaseStock(tx, existing.items.map((item) => ({ productId: item.productId, variantId: item.variantId, quantity: item.quantity })));

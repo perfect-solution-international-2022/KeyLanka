@@ -9,7 +9,7 @@ import {
   Landmark,
   Minus,
   Plus,
-  Printer,
+  Receipt,
   RotateCcw,
   Search,
   ShoppingBag,
@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { PosReceiptModal, type PosReceiptOrder } from "@/components/admin/PosReceipt80mm";
 import { formatCurrency } from "@/lib/api";
 import { formatOrderNumber } from "@/lib/order-number";
 import { getUnitPrice, resolvePriceSource } from "@/lib/pricing";
@@ -92,30 +93,6 @@ interface CartLine {
   baseVariant: PosVariant | null;
 }
 
-interface CompletedPosOrder {
-  id: number;
-  createdAt: string;
-  paymentMethod: string;
-  paymentBreakdown?: { method: "cash" | "card" | "bank_transfer"; amount: number }[] | null;
-  total: string;
-  discount: string;
-  amountTendered: string | null;
-  changeAmount: string | null;
-  notes: string | null;
-  shippingName: string;
-  shippingPhone: string;
-  items: {
-    id: number;
-    name: string;
-    sku: string | null;
-    variantDetails: string | null;
-    price: string;
-    quantity: number;
-    warrantyName: string | null;
-    warrantyPrice: string;
-  }[];
-}
-
 function getDefaultLineUnitPrice(product: PosProduct, variant: PosVariant | null, quantity: number) {
   return getUnitPrice(
     resolvePriceSource(
@@ -159,6 +136,7 @@ export function PosTerminal({
 
   // Checkout / Payment state
   const [discountInput, setDiscountInput] = useState("");
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "card" | "bank_transfer" | "split">("cash");
   const [amountTenderedInput, setAmountTenderedInput] = useState("");
   const [splitCashInput, setSplitCashInput] = useState("");
@@ -168,8 +146,12 @@ export function PosTerminal({
   const [sendEmailReceipt, setSendEmailReceipt] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  // Completed Receipt state
-  const [completedOrder, setCompletedOrder] = useState<CompletedPosOrder | null>(null);
+  // Completed & Reprint Receipt state
+  const [completedOrder, setCompletedOrder] = useState<PosReceiptOrder | null>(null);
+  const [billsModalOpen, setBillsModalOpen] = useState(false);
+  const [billsSearch, setBillsSearch] = useState("");
+  const [recentBills, setRecentBills] = useState<PosReceiptOrder[]>([]);
+  const [loadingBills, setLoadingBills] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -460,6 +442,7 @@ export function PosTerminal({
       }
 
       toast.success(`Sale completed: ${formatOrderNumber(data.id)}`);
+      setPaymentModalOpen(false);
       setCompletedOrder(data);
       setCart([]);
       setDiscountInput("");
@@ -481,13 +464,26 @@ export function PosTerminal({
     }
   }
 
-  function printThermalReceipt() {
-    document.body.classList.add("pos-print-mode");
-    window.print();
-    setTimeout(() => {
-      document.body.classList.remove("pos-print-mode");
-    }, 300);
-  }
+  useEffect(() => {
+    if (!billsModalOpen) return;
+    let active = true;
+    setLoadingBills(true);
+    const timer = setTimeout(() => {
+      fetch(`/api/admin/pos/orders?search=${encodeURIComponent(billsSearch.trim())}`)
+        .then((r) => (r.ok ? r.json() : []))
+        .then((rows) => {
+          if (active) setRecentBills(Array.isArray(rows) ? rows : []);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setLoadingBills(false);
+        });
+    }, 200);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [billsModalOpen, billsSearch]);
 
   function startNewSale() {
     setCompletedOrder(null);
@@ -501,28 +497,39 @@ export function PosTerminal({
       {/* LEFT PANEL: Search + Catalog */}
       <div className="space-y-4 lg:col-span-7 xl:col-span-8">
         <div className="rounded-xl border bg-card p-3 shadow-xs space-y-3">
-          <div className="relative flex items-center gap-2">
-            <Search className="absolute left-3 h-4 w-4 text-muted-foreground" />
-            <Input
-              ref={searchInputRef}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={handleSearchKeyDown}
-              placeholder="Search product name or scan SKU barcode + Enter..."
-              className="pl-9 pr-10 h-11 text-base"
-            />
-            {search ? (
-              <button
-                type="button"
-                onClick={() => setSearch("")}
-                className="absolute right-3 text-muted-foreground hover:text-foreground"
-                aria-label="Clear search"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            ) : (
-              <Barcode className="absolute right-3 h-4 w-4 text-muted-foreground" />
-            )}
+          <div className="flex items-center gap-2">
+            <div className="relative flex flex-1 items-center">
+              <Search className="absolute left-3 h-4 w-4 text-muted-foreground" />
+              <Input
+                ref={searchInputRef}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={handleSearchKeyDown}
+                placeholder="Search product name or scan SKU barcode + Enter..."
+                className="pl-9 pr-10 h-11 text-base"
+              />
+              {search ? (
+                <button
+                  type="button"
+                  onClick={() => setSearch("")}
+                  className="absolute right-3 text-muted-foreground hover:text-foreground"
+                  aria-label="Clear search"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              ) : (
+                <Barcode className="absolute right-3 h-4 w-4 text-muted-foreground" />
+              )}
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 gap-1.5 shrink-0"
+              onClick={() => setBillsModalOpen(true)}
+            >
+              <Receipt className="h-4 w-4" />
+              <span className="hidden sm:inline">Recent Bills</span>
+            </Button>
           </div>
 
           <div className="flex flex-wrap gap-1.5">
@@ -776,8 +783,8 @@ export function PosTerminal({
           )}
         </div>
 
-        {/* Totals + Payment */}
-        <div className="border-t p-3 space-y-3 bg-muted/20">
+        {/* Totals + Proceed to Payment */}
+        <div className="border-t p-3 space-y-3 bg-muted/20 shrink-0">
           <div className="space-y-1.5 text-sm">
             <div className="flex justify-between text-muted-foreground">
               <span>Subtotal</span>
@@ -801,213 +808,244 @@ export function PosTerminal({
             </div>
           </div>
 
-          {/* Payment Method */}
-          <div className="grid grid-cols-4 gap-1.5">
-            <Button
-              type="button"
-              size="sm"
-              variant={paymentMethod === "cash" ? "default" : "outline"}
-              onClick={() => setPaymentMethod("cash")}
-              className="gap-1 text-xs px-2"
-            >
-              <Banknote className="h-3.5 w-3.5" />
-              Cash
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={paymentMethod === "card" ? "default" : "outline"}
-              onClick={() => setPaymentMethod("card")}
-              className="gap-1 text-xs px-2"
-            >
-              <CreditCard className="h-3.5 w-3.5" />
-              Card
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={paymentMethod === "bank_transfer" ? "default" : "outline"}
-              onClick={() => setPaymentMethod("bank_transfer")}
-              className="gap-1 text-xs px-2"
-            >
-              <Landmark className="h-3.5 w-3.5" />
-              Bank
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={paymentMethod === "split" ? "default" : "outline"}
-              onClick={() => setPaymentMethod("split")}
-              className="gap-1 text-xs px-2"
-            >
-              Split
-            </Button>
-          </div>
-
-          {paymentMethod === "cash" && (
-            <div className="rounded-lg border bg-background p-2.5 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label className="text-xs">Cash Tendered (Rs.)</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  step="1"
-                  value={amountTenderedInput}
-                  onChange={(e) => setAmountTenderedInput(e.target.value)}
-                  placeholder={String(grandTotal)}
-                  className="h-8 w-32 text-right text-sm font-semibold"
-                />
-              </div>
-              <div className="flex flex-wrap gap-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-6 px-2 text-[11px]"
-                  onClick={() => setAmountTenderedInput(String(grandTotal))}
-                >
-                  Exact
-                </Button>
-                {[500, 1000, 2000, 5000].map((amt) => (
-                  <Button
-                    key={amt}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-6 px-2 text-[11px]"
-                    onClick={() => setAmountTenderedInput(String(amt))}
-                  >
-                    {amt}
-                  </Button>
-                ))}
-              </div>
-              <div className="flex justify-between text-xs font-semibold pt-1 border-t">
-                <span>Change / Balance</span>
-                <span className="text-green-600">{formatCurrency(changeAmount)}</span>
-              </div>
-            </div>
-          )}
-
-          {paymentMethod === "split" && (
-            <div className="rounded-lg border bg-background p-2.5 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label className="text-xs">Cash (Rs.)</Label>
-                <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 px-1.5 text-[10px]"
-                    onClick={() => setSplitCashInput(String(Math.max(0, grandTotal - splitCardNum - splitBankNum)))}
-                  >
-                    Fill
-                  </Button>
-                  <Input
-                    type="number"
-                    min={0}
-                    step="1"
-                    value={splitCashInput}
-                    onChange={(e) => setSplitCashInput(e.target.value)}
-                    placeholder="0"
-                    className="h-7 w-28 text-right text-xs font-semibold"
-                  />
-                </div>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <Label className="text-xs">Card (Rs.)</Label>
-                <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 px-1.5 text-[10px]"
-                    onClick={() => setSplitCardInput(String(Math.max(0, grandTotal - splitCashNum - splitBankNum)))}
-                  >
-                    Fill
-                  </Button>
-                  <Input
-                    type="number"
-                    min={0}
-                    step="1"
-                    value={splitCardInput}
-                    onChange={(e) => setSplitCardInput(e.target.value)}
-                    placeholder="0"
-                    className="h-7 w-28 text-right text-xs font-semibold"
-                  />
-                </div>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <Label className="text-xs">Bank Transfer (Rs.)</Label>
-                <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 px-1.5 text-[10px]"
-                    onClick={() => setSplitBankInput(String(Math.max(0, grandTotal - splitCashNum - splitCardNum)))}
-                  >
-                    Fill
-                  </Button>
-                  <Input
-                    type="number"
-                    min={0}
-                    step="1"
-                    value={splitBankInput}
-                    onChange={(e) => setSplitBankInput(e.target.value)}
-                    placeholder="0"
-                    className="h-7 w-28 text-right text-xs font-semibold"
-                  />
-                </div>
-              </div>
-              <div className="flex justify-between text-xs font-semibold pt-1 border-t">
-                <span>{splitRemaining > 0 ? "Remaining" : "Change"}</span>
-                <span className={splitRemaining > 0 ? "text-destructive" : "text-green-600"}>
-                  {splitRemaining > 0 ? formatCurrency(splitRemaining) : formatCurrency(splitChange)}
-                </span>
-              </div>
-            </div>
-          )}
-
-          {!selectedCustomer && (
-            <Input
-              value={walkInEmail}
-              onChange={(e) => setWalkInEmail(e.target.value)}
-              placeholder="Customer email for e-receipt (optional)"
-              className="h-8 text-xs"
-            />
-          )}
-
-          <div className="flex items-center justify-between gap-2">
-            <Input
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Order notes / Vehicle No (optional)"
-              className="h-8 text-xs"
-            />
-          </div>
-
-          {effectiveEmail && (
-            <label className="flex items-center gap-2 text-xs cursor-pointer">
-              <input
-                type="checkbox"
-                checked={sendEmailReceipt}
-                onChange={(e) => setSendEmailReceipt(e.target.checked)}
-                className="h-3.5 w-3.5 accent-brand"
-              />
-              Send Email Receipt to {effectiveEmail}
-            </label>
-          )}
-
           <Button
             type="button"
             className="w-full h-11 text-base font-semibold"
             disabled={cart.length === 0 || submitting}
-            onClick={handleCheckout}
+            onClick={() => setPaymentModalOpen(true)}
           >
-            {submitting ? "Processing..." : `Complete Sale • ${formatCurrency(grandTotal)}`}
+            {`Proceed to Payment • ${formatCurrency(grandTotal)}`}
           </Button>
         </div>
       </div>
+
+      {/* PAYMENT POPUP MODAL */}
+      {paymentModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-xl border bg-card p-5 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b pb-3">
+              <div>
+                <h3 className="text-base font-semibold">Complete Payment</h3>
+                <p className="text-xs text-muted-foreground">
+                  Total Payable: <span className="font-bold text-brand">{formatCurrency(grandTotal)}</span>
+                </p>
+              </div>
+              <button type="button" onClick={() => setPaymentModalOpen(false)}>
+                <X className="h-4 w-4 text-muted-foreground" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-4 gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant={paymentMethod === "cash" ? "default" : "outline"}
+                onClick={() => setPaymentMethod("cash")}
+                className="gap-1 text-xs px-2"
+              >
+                <Banknote className="h-3.5 w-3.5" />
+                Cash
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={paymentMethod === "card" ? "default" : "outline"}
+                onClick={() => setPaymentMethod("card")}
+                className="gap-1 text-xs px-2"
+              >
+                <CreditCard className="h-3.5 w-3.5" />
+                Card
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={paymentMethod === "bank_transfer" ? "default" : "outline"}
+                onClick={() => setPaymentMethod("bank_transfer")}
+                className="gap-1 text-xs px-2"
+              >
+                <Landmark className="h-3.5 w-3.5" />
+                Bank
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={paymentMethod === "split" ? "default" : "outline"}
+                onClick={() => setPaymentMethod("split")}
+                className="gap-1 text-xs px-2"
+              >
+                Split
+              </Button>
+            </div>
+
+            {paymentMethod === "cash" && (
+              <div className="rounded-lg border bg-background p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-xs">Cash Tendered (Rs.)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={amountTenderedInput}
+                    onChange={(e) => setAmountTenderedInput(e.target.value)}
+                    placeholder={String(grandTotal)}
+                    className="h-9 w-36 text-right text-sm font-semibold"
+                    autoFocus
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2.5 text-xs"
+                    onClick={() => setAmountTenderedInput(String(grandTotal))}
+                  >
+                    Exact
+                  </Button>
+                  {[500, 1000, 2000, 5000].map((amt) => (
+                    <Button
+                      key={amt}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2.5 text-xs"
+                      onClick={() => setAmountTenderedInput(String(amt))}
+                    >
+                      {amt}
+                    </Button>
+                  ))}
+                </div>
+                <div className="flex justify-between text-sm font-semibold pt-2 border-t">
+                  <span>Change / Balance</span>
+                  <span className="text-green-600">{formatCurrency(changeAmount)}</span>
+                </div>
+              </div>
+            )}
+
+            {paymentMethod === "split" && (
+              <div className="rounded-lg border bg-background p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-xs">Cash (Rs.)</Label>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-[11px]"
+                      onClick={() => setSplitCashInput(String(Math.max(0, grandTotal - splitCardNum - splitBankNum)))}
+                    >
+                      Fill
+                    </Button>
+                    <Input
+                      type="number"
+                      min={0}
+                      step="1"
+                      value={splitCashInput}
+                      onChange={(e) => setSplitCashInput(e.target.value)}
+                      placeholder="0"
+                      className="h-8 w-28 text-right text-xs font-semibold"
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-xs">Card (Rs.)</Label>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-[11px]"
+                      onClick={() => setSplitCardInput(String(Math.max(0, grandTotal - splitCashNum - splitBankNum)))}
+                    >
+                      Fill
+                    </Button>
+                    <Input
+                      type="number"
+                      min={0}
+                      step="1"
+                      value={splitCardInput}
+                      onChange={(e) => setSplitCardInput(e.target.value)}
+                      placeholder="0"
+                      className="h-8 w-28 text-right text-xs font-semibold"
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-xs">Bank Transfer (Rs.)</Label>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-[11px]"
+                      onClick={() => setSplitBankInput(String(Math.max(0, grandTotal - splitCashNum - splitCardNum)))}
+                    >
+                      Fill
+                    </Button>
+                    <Input
+                      type="number"
+                      min={0}
+                      step="1"
+                      value={splitBankInput}
+                      onChange={(e) => setSplitBankInput(e.target.value)}
+                      placeholder="0"
+                      className="h-8 w-28 text-right text-xs font-semibold"
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-between text-sm font-semibold pt-2 border-t">
+                  <span>{splitRemaining > 0 ? "Remaining" : "Change"}</span>
+                  <span className={splitRemaining > 0 ? "text-destructive" : "text-green-600"}>
+                    {splitRemaining > 0 ? formatCurrency(splitRemaining) : formatCurrency(splitChange)}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              {!selectedCustomer && (
+                <Input
+                  value={walkInEmail}
+                  onChange={(e) => setWalkInEmail(e.target.value)}
+                  placeholder="Customer email for e-receipt (optional)"
+                  className="h-9 text-xs"
+                />
+              )}
+              <Input
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Order notes / Vehicle No (optional)"
+                className="h-9 text-xs"
+              />
+              {effectiveEmail && (
+                <label className="flex items-center gap-2 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={sendEmailReceipt}
+                    onChange={(e) => setSendEmailReceipt(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-brand"
+                  />
+                  Send Email Receipt to {effectiveEmail}
+                </label>
+              )}
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <Button type="button" variant="outline" className="flex-1" onClick={() => setPaymentModalOpen(false)}>
+                Back
+              </Button>
+              <Button
+                type="button"
+                className="flex-2 h-10 font-semibold"
+                disabled={submitting}
+                onClick={handleCheckout}
+              >
+                {submitting ? "Processing..." : `Complete Sale • ${formatCurrency(grandTotal)}`}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* VARIANT & WARRANTY PICKER MODAL */}
       {pickerProduct && (
@@ -1160,137 +1198,67 @@ export function PosTerminal({
         </div>
       )}
 
-      {/* 80MM THERMAL RECEIPT MODAL */}
-      {completedOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-sm rounded-xl border bg-card p-5 shadow-xl space-y-4">
+      {/* RECENT POS BILLS MODAL */}
+      {billsModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-lg rounded-xl border bg-card p-5 shadow-lg space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold">Sale Completed</h3>
-              <button type="button" onClick={startNewSale}>
+              <h3 className="text-base font-semibold">Recent POS Bills</h3>
+              <button type="button" onClick={() => setBillsModalOpen(false)}>
                 <X className="h-4 w-4 text-muted-foreground" />
               </button>
             </div>
-
-            {/* 80mm Receipt Preview + Print Target */}
-            <div className="max-h-[60vh] overflow-y-auto rounded-lg border bg-white p-3 text-black">
-              <div id="pos-receipt-print" className="mx-auto w-full max-w-[72mm] font-mono text-[12px] leading-snug text-black">
-                <div className="text-center border-b border-dashed border-black pb-2 mb-2">
-                  <p className="text-base font-bold tracking-wider">KEY LANKA</p>
-                  <p className="text-[10px]">No. 620, High Level Road,</p>
-                  <p className="text-[10px]">Wijerama, Nugegoda</p>
-                  <p className="text-[10px]">Tel: 011 2 812 789 / 076 5 662 666</p>
-                </div>
-
-                <div className="border-b border-dashed border-black pb-2 mb-2 text-[11px] space-y-0.5">
-                  <div className="flex justify-between">
-                    <span>Receipt:</span>
-                    <span className="font-bold">{formatOrderNumber(completedOrder.id)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Date:</span>
-                    <span>{new Date(completedOrder.createdAt).toLocaleString("en-LK")}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Customer:</span>
-                    <span>{completedOrder.shippingName}</span>
-                  </div>
-                  {completedOrder.shippingPhone && completedOrder.shippingPhone !== "-" && (
-                    <div className="flex justify-between">
-                      <span>Phone:</span>
-                      <span>{completedOrder.shippingPhone}</span>
+            <Input
+              value={billsSearch}
+              onChange={(e) => setBillsSearch(e.target.value)}
+              placeholder="Search by bill number (e.g. KL-000012), name, or phone..."
+              autoFocus
+            />
+            <div className="max-h-80 overflow-y-auto divide-y rounded-lg border">
+              {loadingBills ? (
+                <p className="p-4 text-center text-xs text-muted-foreground">Loading bills...</p>
+              ) : recentBills.length === 0 ? (
+                <p className="p-4 text-center text-xs text-muted-foreground">No POS bills found.</p>
+              ) : (
+                recentBills.map((bill) => (
+                  <button
+                    key={bill.id}
+                    type="button"
+                    onClick={() => {
+                      setBillsModalOpen(false);
+                      setCompletedOrder(bill);
+                    }}
+                    className="w-full p-3 text-left hover:bg-muted/50 flex items-center justify-between gap-2"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold">
+                        {formatOrderNumber(bill.id)} &mdash; {bill.shippingName}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {new Date(bill.createdAt).toLocaleString("en-LK")} &bull;{" "}
+                        <span className="uppercase">{bill.paymentMethod.replace("_", " ")}</span>
+                      </p>
                     </div>
-                  )}
-                </div>
-
-                <div className="border-b border-dashed border-black pb-2 mb-2">
-                  <div className="flex justify-between font-bold text-[11px] border-b border-black pb-1 mb-1">
-                    <span>ITEM</span>
-                    <span>AMOUNT</span>
-                  </div>
-                  <div className="space-y-1.5">
-                    {completedOrder.items.map((item) => {
-                      const lineTotal = (Number(item.price) + Number(item.warrantyPrice)) * item.quantity;
-                      return (
-                        <div key={item.id}>
-                          <div className="font-medium">{item.name}</div>
-                          {item.variantDetails && (
-                            <div className="text-[10px]">{item.variantDetails}</div>
-                          )}
-                          {item.warrantyName && item.warrantyName !== "No Warranty" && (
-                            <div className="text-[10px]">Warranty: {item.warrantyName}</div>
-                          )}
-                          <div className="flex justify-between text-[11px]">
-                            <span>
-                              {item.quantity} x {Number(item.price).toFixed(2)}
-                            </span>
-                            <span className="font-medium">{lineTotal.toFixed(2)}</span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="space-y-1 text-[11px] border-b border-dashed border-black pb-2 mb-2">
-                  {Number(completedOrder.discount) > 0 && (
-                    <div className="flex justify-between">
-                      <span>Discount:</span>
-                      <span>-{Number(completedOrder.discount).toFixed(2)}</span>
+                    <div className="text-right">
+                      <p className="text-sm font-bold text-brand">{formatCurrency(bill.total)}</p>
+                      <p className="text-[11px] text-muted-foreground">View / Print</p>
                     </div>
-                  )}
-                  <div className="flex justify-between text-sm font-bold">
-                    <span>TOTAL:</span>
-                    <span>Rs. {Number(completedOrder.total).toFixed(2)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Payment:</span>
-                    <span className="uppercase">{completedOrder.paymentMethod.replace("_", " ")}</span>
-                  </div>
-                  {Array.isArray(completedOrder.paymentBreakdown) &&
-                    completedOrder.paymentBreakdown.map((part, idx) => (
-                      <div key={idx} className="flex justify-between pl-2 text-[10px]">
-                        <span className="capitalize">{part.method.replace("_", " ")}:</span>
-                        <span>Rs. {Number(part.amount).toFixed(2)}</span>
-                      </div>
-                    ))}
-                  {completedOrder.amountTendered != null && (
-                    <div className="flex justify-between">
-                      <span>Tendered:</span>
-                      <span>Rs. {Number(completedOrder.amountTendered).toFixed(2)}</span>
-                    </div>
-                  )}
-                  {completedOrder.changeAmount != null && (
-                    <div className="flex justify-between font-bold">
-                      <span>Change:</span>
-                      <span>Rs. {Number(completedOrder.changeAmount).toFixed(2)}</span>
-                    </div>
-                  )}
-                </div>
-
-                {completedOrder.notes && (
-                  <div className="text-[10px] border-b border-dashed border-black pb-2 mb-2">
-                    Note: {completedOrder.notes}
-                  </div>
-                )}
-
-                <div className="text-center text-[10px] pt-1">
-                  <p className="font-bold">Thank you for your business!</p>
-                  <p>www.keylanka.lk</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex gap-2">
-              <Button type="button" className="flex-1 gap-2" onClick={printThermalReceipt}>
-                <Printer className="h-4 w-4" />
-                Print 80mm Receipt
-              </Button>
-              <Button type="button" variant="outline" onClick={startNewSale}>
-                New Sale
-              </Button>
+                  </button>
+                ))
+              )}
             </div>
           </div>
         </div>
+      )}
+
+      {/* 80MM THERMAL RECEIPT MODAL */}
+      {completedOrder && (
+        <PosReceiptModal
+          order={completedOrder}
+          title={`Receipt ${formatOrderNumber(completedOrder.id)}`}
+          closeLabel="New Sale"
+          onClose={startNewSale}
+        />
       )}
     </div>
   );
